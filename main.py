@@ -54,7 +54,7 @@ async def fj_scheduler_loop():
     from core.entity import resolve_group_entity
     from telethon.tl.functions.channels import JoinChannelRequest
 
-    FJ_BOT_USERNAME = "vornixbazarbot"
+    FJ_BOT_USERNAMES = {"vornixbazarbot", "viewcenterjoin_bot"}
 
     await asyncio.sleep(30)  # صبر می‌کنه pool init بشه
 
@@ -114,7 +114,7 @@ async def fj_scheduler_loop():
                     async for message in client.iter_messages(entity, limit=10):
                         sender   = getattr(message, "sender", None)
                         username = getattr(sender, "username", "") or ""
-                        if username.lower() == FJ_BOT_USERNAME and message.buttons:
+                        if username.lower() in FJ_BOT_USERNAMES and message.buttons:
                             bot_msg = message
                             break
 
