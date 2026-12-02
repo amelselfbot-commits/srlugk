@@ -16,10 +16,80 @@ from config import Config
 from models import database as db
 
 
-def make_client(session_string, proxy=None, phone=None):
-    """ساخت کلاینت با proxy per-phone"""
+def fix_session_padding(raw: str) -> str:
+    """رفع padding ناقص در String Session.
+
+    خیلی از ابزارها (و کاربرها موقع کپی/پیست) کاراکترهای '=' انتهای
+    base64 رو حذف می‌کنن که باعث خطای ``Incorrect padding`` در
+    ``StringSession.decode`` می‌شه. این تابع رشته رو اصلاح می‌کنه:
+    نسخه (کاراکتر اول) دست‌نخورده می‌مونه، فاصله/نیوخط اضافه حذف
+    می‌شه و '=' کم‌شده به انتهای بخش base64 اضافه می‌شه.
+    """
+    raw = (raw or "").strip()
+    if not raw:
+        return raw
+    import re as _re
+    version, body = raw[0], _re.sub(r"\s+", "", raw[1:])
+    missing = (-len(body)) % 4
+    if missing:
+        body += "=" * missing
+    return version + body
+
+
+class _BorrowedClient:
+    """پروکسی روی کلاینت زنده‌ی pool.
+
+    اگه دو کلاینت با یه session همزمان وصل بشن تلگرام AuthKeyDuplicatedError میده و
+    session برای همیشه می‌میره. این wrapper کلاینت خود pool رو قرض می‌ده و
+    connect/disconnect رو بی‌اثر می‌کنه تا کد قدیمی (connect → کار → disconnect)
+    بدون دست‌زدن بهش امن بشه.
+    """
+    __slots__ = ("_c",)
+
+    def __init__(self, real):
+        object.__setattr__(self, "_c", real)
+
+    async def connect(self, *a, **kw):
+        return None
+
+    async def disconnect(self, *a, **kw):
+        return None
+
+    def __call__(self, *a, **kw):
+        return self._c(*a, **kw)
+
+    def __getattr__(self, name):
+        return getattr(self._c, name)
+
+    def __setattr__(self, name, value):
+        setattr(self._c, name, value)
+
+
+def _pool_client(phone):
+    """کلاینت زنده‌ی pool برای این شماره (اگه باشه)."""
+    import sys as _sys
+    mod = _sys.modules.get("core.pool")
+    pool = getattr(mod, "POOL", None) if mod else None
+    if pool is None or not phone:
+        return None
+    c = pool.clients.get(phone)
+    try:
+        return c if (c is not None and c.is_connected()) else None
+    except Exception:
+        return None
+
+
+def make_client(session_string, proxy=None, phone=None, shared=True):
+    """ساخت کلاینت با proxy per-phone.
+
+    shared=True: اگه همین اکانت توی pool وصله، همون کلاینت قرض داده میشه (نه یه اتصال دوم).
+    pool خودش shared=False میده."""
+    if shared and phone and not proxy:
+        live = _pool_client(phone)
+        if live is not None:
+            return _BorrowedClient(live)
     client = TelegramClient(
-        StringSession(session_string),
+        StringSession(fix_session_padding(session_string)),
         Config.API_ID,
         Config.API_HASH,
         connection_retries=3,
