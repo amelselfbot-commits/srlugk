@@ -1,7 +1,7 @@
-"""
-توزیع ۷۸ اکانت روی IPهای سالم
-هر IP تعداد مساوی اکانت می‌گیره
-"""
+\
+\
+\
+   
 import json
 import sys
 from pathlib import Path
@@ -26,7 +26,7 @@ def main():
         print("❌ هیچ IP سالمی نیست")
         return
 
-    # لیست پورت‌ها (یه پورت از هر IP)
+
     ports = []
     for ip, port_list in ip_to_ports.items():
         if port_list:
@@ -37,7 +37,7 @@ def main():
     print(f"🔌 پورت‌ها: {ports}")
     print()
 
-    # توزیع round-robin
+
     accounts = db.get_all_accounts()
     if not accounts:
         print("❌ اکانتی نیست")
@@ -52,7 +52,7 @@ def main():
 
     MAPPING_FILE.write_text(json.dumps(mapping, indent=2))
 
-    # آمار
+
     from collections import Counter
     dist = Counter(mapping.values())
     print(f"📊 توزیع {len(accounts)} اکانت روی {n_ports} IP:")

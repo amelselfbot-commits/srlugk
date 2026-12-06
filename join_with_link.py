@@ -1,4 +1,4 @@
-"""Join اکانت‌های غیر-عضو با invite link"""
+                                           
 import asyncio, sys
 sys.path.insert(0, '/root/tg_master_bot')
 from config import Config
@@ -8,13 +8,12 @@ from telethon import functions
 from telethon.errors import UserAlreadyParticipantError, InviteHashExpiredError, InviteHashInvalidError
 
 
-# ═══ لینک دعوت ═══
 INVITE_HASH = "PNH1ajb8n6FmN2Zk"
 TARGET_CHANNEL = "-1004441267101"
 
 
 async def check_member(phone):
-    """آیا عضو هست؟"""
+                      
     c = make_client(db.get_session(phone), phone=phone)
     try:
         await asyncio.wait_for(c.connect(), timeout=15)
@@ -32,7 +31,7 @@ async def check_member(phone):
 
 
 async def join_one(phone):
-    """Join با invite hash"""
+                             
     c = make_client(db.get_session(phone), phone=phone)
     try:
         await asyncio.wait_for(c.connect(), timeout=20)
@@ -40,7 +39,7 @@ async def join_one(phone):
             await c.disconnect()
             return phone, "NOT_AUTH"
 
-        # چک اول — شاید قبلاً عضو شده
+
         try:
             await asyncio.wait_for(c.get_entity(int(TARGET_CHANNEL)), timeout=8)
             await c.disconnect()
@@ -48,7 +47,7 @@ async def join_one(phone):
         except Exception:
             pass
 
-        # Join با hash
+
         try:
             result = await asyncio.wait_for(
                 c(functions.messages.ImportChatInviteRequest(hash=INVITE_HASH)),
@@ -83,7 +82,7 @@ async def main():
     print(f"🔗 hash: {INVITE_HASH}")
     print(f"📢 channel: {TARGET_CHANNEL}")
 
-    # ═══ مرحله ۱: شناسایی غیر-عضوها ═══
+
     print("\n⏳ شناسایی غیر-عضوها...")
     sem = asyncio.Semaphore(20)
     results = {}
@@ -107,7 +106,7 @@ async def main():
         print("\n🎉 همه عضو هستن!")
         return
 
-    # ═══ مرحله ۲: Join non-members ═══
+
     print(f"\n⏳ Join {len(non_members)} اکانت با link...")
     print("   (صبر بین هر join)")
 
@@ -116,7 +115,7 @@ async def main():
     failed = 0
     fail_reasons = {}
 
-    join_sem = asyncio.Semaphore(3)  # کم برای جلوگیری از flood
+    join_sem = asyncio.Semaphore(3)                            
 
     async def do_join(phone):
         nonlocal joined, already, failed
@@ -132,7 +131,7 @@ async def main():
                 failed += 1
                 fail_reasons[result] = fail_reasons.get(result, 0) + 1
                 print(f"  ❌ {phone}: {result}")
-            await asyncio.sleep(3)  # صبر بین joinها
+            await asyncio.sleep(3)                  
 
     await asyncio.gather(*[do_join(p) for p in non_members])
 

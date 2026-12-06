@@ -1,73 +1,73 @@
-#!/usr/bin/env python3
-"""
-عضویت اجباریه سپر — ربات عمومی و رایگان جوین اجباری تلگرام (چند-مستاجری)
-نیازمندی‌ها: python-telegram-bot==22.8  (پایتون 3.10+)
-دیتابیس: Supabase (Postgres)
-نصب: pip install -r requirements.txt
 
-ساختار (نسخه‌ی چند-مستاجری):
-- هر کاربر می‌تواند خودش گروه(های) خودش را ثبت کند و برای هرکدام آیتم‌های
-  جوین اجباریِ مخصوص همان گروه تعریف کند (فقط در همان گروه اعمال می‌شود).
-- مالک اصلی ربات (SUPER_OWNER_ID) می‌تواند «آیتم سراسری» اضافه کند؛ این آیتم‌ها
-  به‌صورت خودکار برای همه‌ی گروه‌های ثبت‌شده در ربات اعمال می‌شوند.
-- ثبت گروه فقط توسط کسی ممکن است که در آن گروه واقعاً ادمین/مالک باشد
-  (با get_chat_member تایید می‌شود) تا کسی نتواند گروه دیگران را تصاحب کند.
-- ربات باید در گروه و در همه‌ی کانال/گروه‌های جوین اجباری، ادمین باشد.
-
-جدول‌های مورد نیاز در Supabase (SQL) — یک‌بار در SQL editor Supabase اجرا کنید:
-
-    create table if not exists groups (
-        group_id bigint primary key,
-        owner_user_id bigint not null,
-        title text,
-        warn_delete_seconds real,
-        created_at timestamptz not null default now()
-    );
-
-    create table if not exists channels (
-        id bigint generated always as identity primary key,
-        kind text not null default 'channel',       -- 'channel' | 'group' | 'bot'
-        chat_id text not null,                       -- آیدی عددی کانال/گروه یا یوزرنیم ربات (بدون @)
-        group_id bigint not null default 0,           -- 0 = سراسری (فقط مالک اصلی)، وگرنه آیدی گروه مالک این آیتم
-        owner_user_id bigint,                         -- کاربری که این آیتم را اضافه کرده
-        title text not null,
-        invite_link text not null,
-        expires_at timestamptz,
-        start_members bigint,
-        member_limit bigint,
-        quota_done boolean not null default false,
-        peak_members bigint not null default 0,
-        unique (chat_id, group_id)
-    );
-
-    create table if not exists texts (
-        key text not null,
-        group_id bigint not null default 0,
-        value text,
-        primary key (key, group_id)
-    );
-
-    create table if not exists bot_starts (
-        bot_username text not null,
-        user_id bigint not null,
-        started_at timestamptz not null default now(),
-        primary key (bot_username, user_id)
-    );
-
--- اگر از نسخه‌ی قبلی (تک‌گروهی) مهاجرت می‌کنید:
---   alter table channels add column if not exists group_id bigint not null default 0;
---   alter table channels add column if not exists owner_user_id bigint;
---   alter table channels drop constraint if exists channels_chat_id_key;
---   alter table channels add constraint channels_chat_id_group_id_key unique (chat_id, group_id);
---   alter table texts add column if not exists group_id bigint not null default 0;
---   alter table texts drop constraint if exists texts_pkey;
---   alter table texts add primary key (key, group_id);
-
-نکته‌ی مهم درباره‌ی آیتم از نوع «ربات»:
-دکمه‌ی ربات یک لینک مستقیم به t.me/BOT?start=... است. بررسی واقعی ممکن نیست؛
-وقتی کاربر دکمه‌ی «بررسی عضویت» را می‌زند، ورود او به همه‌ی ربات‌ها تایید و در
-جدول bot_starts ثبت می‌شود.
-"""
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+\
+   
 
 import asyncio
 import html
@@ -82,7 +82,7 @@ from typing import Optional
 from aiohttp import web
 
 from supabase import create_client, Client, ClientOptions
-from postgrest import SyncPostgrestClient  # noqa: F401  (فقط برای وضوح وابستگی)
+from postgrest import SyncPostgrestClient                                       
 
 from telegram import (
     Update,
@@ -105,9 +105,6 @@ from telegram.ext import (
     filters,
 )
 
-# ---------------------------------------------------------------------------
-# تنظیمات ثابت
-# ---------------------------------------------------------------------------
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "PUT_YOUR_BOT_TOKEN_HERE")
 BOT_DISPLAY_NAME = "عضویت اجباریه سپر"
@@ -115,11 +112,10 @@ BOT_DISPLAY_NAME = "عضویت اجباریه سپر"
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 
-# مالک اصلیِ کل ربات. فقط همین آیدی می‌تواند آیتم «سراسری» اضافه کند
-# (آیتمی که در همه‌ی گروه‌های ثبت‌شده‌ی ربات، برای همه‌ی کاربران، جوین اجباری می‌شود).
+
 SUPER_OWNER_ID = int(os.environ.get("SUPER_OWNER_ID", "8977934490"))
 
-# سنتینل group_id برای آیتم‌های سراسری (چون group_id واقعی تلگرام همیشه منفی است، صفر امن است)
+
 GLOBAL_SCOPE = 0
 
 DEFAULT_WARN_TEXT = "<b>کاربر {mention}\nبرای ارسال پیام باید در موارد زیر عضو شوید:</b>"
@@ -134,12 +130,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger("forcejoin_bot")
 
-# ---------------------------------------------------------------------------
-# لایه دیتابیس (Supabase) — با هندل خطا تا یک خطای موقت دیتابیس ربات را نخواباند
-# ---------------------------------------------------------------------------
-#
-# تمام تماس‌های supabase-py «سینک/بلاک‌کننده» هستند. برای اینکه event loop
-# قفل نشود، هر متد این لایه از asyncio.to_thread استفاده می‌کند.
 
 DB_TIMEOUT_SECONDS = 10
 
@@ -153,18 +143,17 @@ supabase: Client = create_client(
 def _safe_db(fn, default=None):
     try:
         return fn()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:                
         logger.error("خطای دیتابیس: %s", exc)
         return default
 
 
-# کش کوتاه‌مدت سراسری: نتیجه‌ی موفق را نگه می‌دارد و با هر تغییر ادمین پاک می‌شود.
 CACHE_TTL_SECONDS = 20.0
 _db_cache: dict = {}
 
-# گروه‌هایی که اخیراً برای یک chat_id ورودی پیام چک شده‌اند (بسیار داغ: هر پیام گروه این را می‌خواند)
+
 GROUP_LOOKUP_TTL_SECONDS = 30.0
-_group_lookup_cache: dict = {}  # chat_id -> (زمان، دیکشنری گروه یا None)
+_group_lookup_cache: dict = {}                                           
 
 
 def _cache_get(key: str):
@@ -184,9 +173,6 @@ def _cache_clear() -> None:
     _group_lookup_cache.clear()
 
 
-# ---- گروه‌ها ---------------------------------------------------------------
-
-
 async def get_group(group_id: int) -> Optional[dict]:
     hit, cached = _cache_get(f"group:{group_id}")
     if hit:
@@ -202,7 +188,7 @@ async def get_group(group_id: int) -> Optional[dict]:
 
 
 async def get_group_by_chat(chat_id: int) -> Optional[dict]:
-    """نسخه‌ی پرکاربرد برای هندلر پیام گروه؛ کش مخصوص خودش دارد (هر پیام این را صدا می‌زند)."""
+                                                                                               
     hit = _group_lookup_cache.get(chat_id)
     if hit is not None and time.monotonic() - hit[0] < GROUP_LOOKUP_TTL_SECONDS:
         return hit[1]
@@ -220,7 +206,7 @@ async def get_groups_by_owner(user_id: int) -> list:
 
 
 async def register_group(group_id: int, owner_user_id: int, title: str) -> Optional[str]:
-    """در صورت موفقیت None برمی‌گرداند، وگرنه متن خطا."""
+                                                         
 
     def _run():
         supabase.table("groups").upsert(
@@ -231,7 +217,7 @@ async def register_group(group_id: int, owner_user_id: int, title: str) -> Optio
         await asyncio.to_thread(_run)
         _cache_clear()
         return None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:                
         logger.error("خطای دیتابیس هنگام ثبت گروه: %s", exc)
         return str(exc)
 
@@ -268,12 +254,9 @@ async def set_warn_delete_seconds(group_id: int, seconds: float) -> Optional[str
         await asyncio.to_thread(_run)
         _cache_clear()
         return None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:                
         logger.error("خطای دیتابیس هنگام ذخیره‌ی زمان حذف: %s", exc)
         return str(exc)
-
-
-# ---- آیتم‌های جوین اجباری ---------------------------------------------------
 
 
 async def add_item(
@@ -285,7 +268,7 @@ async def add_item(
     owner_user_id: int,
     start_members: Optional[int] = None,
 ) -> Optional[str]:
-    """در صورت موفقیت None برمی‌گرداند، در صورت خطا متن خطا را برمی‌گرداند."""
+                                                                              
 
     def _run():
         payload = {
@@ -312,7 +295,7 @@ async def add_item(
         await asyncio.to_thread(_run)
         _cache_clear()
         return None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:                
         logger.error("خطای دیتابیس هنگام افزودن آیتم: %s", exc)
         return str(exc)
 
@@ -325,7 +308,7 @@ async def update_item_link(item_id: int, invite_link: str) -> Optional[str]:
         await asyncio.to_thread(_run)
         _cache_clear()
         return None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:                
         logger.error("خطای دیتابیس هنگام ویرایش لینک: %s", exc)
         return str(exc)
 
@@ -339,7 +322,7 @@ async def remove_item_by_id(item_id: int) -> bool:
 
 
 async def _fetch_items_for_group(group_id: int) -> list:
-    """آیتم‌های سراسری (مالک اصلی) + آیتم‌های مخصوص همین گروه."""
+                                                                 
     hit, cached = _cache_get(f"items:{group_id}")
     if hit:
         return cached
@@ -403,14 +386,14 @@ def describe_item_schedule(item: dict) -> str:
 
 
 async def list_items(group_id: int) -> list:
-    """آیتم‌های فعالِ جوین اجباری یک گروه (سراسری + مخصوص خودش؛ منقضی/تکمیل‌شده حذف می‌شوند)."""
+                                                                                                
     items = await _fetch_items_for_group(group_id)
     await _enforce_quotas(items)
     return [it for it in items if not item_is_expired(it)]
 
 
 async def list_all_items(group_id: int) -> list:
-    """همه‌ی آیتم‌های این گروه (شامل منقضی‌شده‌ها) برای پنل مدیریت."""
+                                                                      
     return await _fetch_items_for_group(group_id)
 
 
@@ -437,7 +420,7 @@ async def set_item_expiry(item_id: int, expires_at: Optional[datetime]) -> Optio
         await asyncio.to_thread(_run)
         _cache_clear()
         return None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:                
         logger.error("خطای دیتابیس هنگام تنظیم زمان آیتم: %s", exc)
         if "expires_at" in str(exc):
             return EXPIRES_AT_MISSING_HINT
@@ -485,7 +468,7 @@ async def set_item_quota(item_id: int, limit: int, baseline: Optional[int]) -> O
         _cache_clear()
         _member_count_cache.clear()
         return None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:                
         logger.error("خطای دیتابیس هنگام ثبت تعرفه‌ی ممبر: %s", exc)
         if "member_limit" in str(exc) or "quota_done" in str(exc):
             return MEMBER_LIMIT_MISSING_HINT
@@ -536,7 +519,7 @@ _DURATION_RE = re.compile(
 
 
 def parse_duration(text: str) -> Optional[timedelta]:
-    """مثال‌ها: 30m ، 12h ، 7d ، 90 دقیقه ، 2 روز ، فقط عدد = ساعت."""
+                                                                      
     match = _DURATION_RE.fullmatch(text.translate(_PERSIAN_DIGITS).strip().lower())
     if not match:
         return None
@@ -575,7 +558,7 @@ async def set_text(group_id: int, key: str, value: str) -> Optional[str]:
         await asyncio.to_thread(_run)
         _cache_clear()
         return None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:                
         logger.error("خطای دیتابیس هنگام ذخیره متن: %s", exc)
         return str(exc)
 
@@ -614,11 +597,6 @@ async def record_bot_start(bot_username: str, user_id: int) -> None:
         ).execute()
 
     await asyncio.to_thread(_safe_db, _run)
-
-
-# ---------------------------------------------------------------------------
-# ابزارهای کمکی
-# ---------------------------------------------------------------------------
 
 
 def render_mention(user: User) -> str:
@@ -694,7 +672,7 @@ async def get_missing_items(bot, group_id: int, user_id: int, items: Optional[li
 
 MEMBERSHIP_OK_TTL_SECONDS = 20.0
 MEMBERSHIP_MISS_TTL_SECONDS = 3.0
-_membership_cache: dict = {}        # (group_id, user_id) -> (زمان، مجموعه‌ی id آیتم‌های ناقص)
+_membership_cache: dict = {}                                                                  
 _membership_inflight: dict = {}
 
 
@@ -737,7 +715,6 @@ def is_super_owner(user_id: int) -> bool:
     return user_id == SUPER_OWNER_ID
 
 
-# حالت‌های موقت پیوی کاربران
 PENDING_TEXT_EDIT: dict = {}
 PENDING_ITEM_ADD: set = set()
 PENDING_BOT_ADD: set = set()
@@ -746,7 +723,7 @@ PENDING_ITEM_TIME: dict = {}
 PENDING_ITEM_QUOTA: dict = {}
 PENDING_GROUP_REGISTER: set = set()
 PENDING_DELETE_TIMER_SET: set = set()
-ACTIVE_GROUP: dict = {}   # user_id -> group_id (گروهِ در حال مدیریت در پنل همان لحظه؛ GLOBAL_SCOPE = پنل سراسری)
+ACTIVE_GROUP: dict = {}                                                                                          
 
 
 async def _delete_message_after(bot, chat_id: int, message_id: int, delay: float, group_id: int, user_id: Optional[int] = None) -> None:
@@ -757,7 +734,7 @@ async def _delete_message_after(bot, chat_id: int, message_id: int, delay: float
         await bot.delete_message(chat_id=chat_id, message_id=message_id)
     except (BadRequest, Forbidden) as exc:
         logger.info("حذف خودکار پیام هشدار ناموفق بود (احتمالاً قبلاً حذف شده): %s", exc)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:                
         logger.warning("خطا در حذف خودکار پیام هشدار: %s", exc)
     finally:
         if user_id is not None:
@@ -766,13 +743,9 @@ async def _delete_message_after(bot, chat_id: int, message_id: int, delay: float
             if active is not None and active[0] == message_id:
                 _active_warn.pop(key, None)
 
-# ---------------------------------------------------------------------------
-# هندلرهای گروه
-# ---------------------------------------------------------------------------
-
 
 _warn_locks: dict = {}
-_active_warn: dict = {}   # (group_id, user_id) -> (message_id، زمان انقضای اطمینان، chat_id گروه)
+_active_warn: dict = {}                                                                           
 
 
 def _get_warn_lock(group_id: int, user_id: int) -> asyncio.Lock:
@@ -815,12 +788,12 @@ async def delete_message_reliably(message, attempts: int = 5) -> bool:
 
 ANONYMOUS_ADMIN_BOT_ID = 1087968824
 GROUP_STAFF_TTL_SECONDS = 120.0
-_group_staff_cache: dict = {}             # (chat_id, user_id) -> (زمان، ادمین/مالک گروه است؟)
-_bot_warned_users: set = set()            # (group_id, user_id) کاربرانی که فقط آیتم «ربات» برایشان مانده
+_group_staff_cache: dict = {}                                                                 
+_bot_warned_users: set = set()                                                                           
 
 
 async def is_group_staff(bot, chat_id: int, user_id: int, group_owner_id: Optional[int] = None) -> bool:
-    """مالک ثبت‌کننده‌ی گروه، مالک اصلی ربات و ادمین/مالک واقعی گروه (با کش ۲ دقیقه‌ای)."""
+                                                                                           
     if is_super_owner(user_id) or user_id == group_owner_id or user_id == ANONYMOUS_ADMIN_BOT_ID:
         return True
     now = time.monotonic()
@@ -850,7 +823,7 @@ async def on_group_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     group = await get_group_by_chat(chat.id)
     if group is None:
-        return  # این گروه توسط هیچ‌کس در ربات ثبت نشده
+        return                                         
 
     group_id = group["group_id"]
 
@@ -965,7 +938,7 @@ async def _edit_warning_message(bot, group_id: int, chat_id: int, message_id: in
 
 
 async def on_chat_member_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """تایید خودکار عضویت وقتی کاربر در یک کانال/گروهِ جوین‌اجباری (گروهی یا سراسری) عضو می‌شود."""
+                                                                                                   
     cmu = update.chat_member
     if cmu is None:
         return
@@ -1064,7 +1037,7 @@ async def on_check_membership(update: Update, context: ContextTypes.DEFAULT_TYPE
         warn_key = _mkey(group_id, user.id)
         if not missing:
             _active_warn.pop(warn_key, None)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:                
         logger.error("خطا در بررسی عضویت: %s", exc)
         await query.answer("خطای موقت، دوباره تلاش کنید.", show_alert=True)
         return
@@ -1099,11 +1072,6 @@ async def on_check_membership(update: Update, context: ContextTypes.DEFAULT_TYPE
             logger.info("ادیت پیام تایید ناموفق (use_default=%s): %s", use_default, exc)
 
     await query.answer("عضویت شما تایید شد ✅")
-
-
-# ---------------------------------------------------------------------------
-# پنل مدیریت (پیوی ربات) — عمومی: هرکس می‌تواند گروه خودش را مدیریت کند
-# ---------------------------------------------------------------------------
 
 
 def group_menu_kb(group_id: int) -> InlineKeyboardMarkup:
@@ -1333,7 +1301,7 @@ async def owner_panel_router(update: Update, context: ContextTypes.DEFAULT_TYPE)
     data = query.data
     await query.answer()
 
-    # --- ناوبری بین گروه‌ها ---------------------------------------------------
+
     if data == "grp_switch" or data == "menu_main_root":
         ACTIVE_GROUP.pop(user_id, None)
         await _send_home(query, user_id, edit=True)
@@ -1389,7 +1357,7 @@ async def owner_panel_router(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await _send_home(query.message, user_id, edit=False)
         return
 
-    # --- از اینجا به بعد: عملیات روی گروهِ فعال کاربر ---------------------------
+
     group_id = ACTIVE_GROUP.get(user_id)
     if group_id is None:
         await _send_home(query, user_id, edit=True)
@@ -1621,7 +1589,7 @@ async def owner_private_message(update: Update, context: ContextTypes.DEFAULT_TY
 
     user_id = user.id
 
-    # --- ثبت گروه جدید (در دسترس همه، نه فقط گروه فعال) -----------------------
+
     if user_id in PENDING_GROUP_REGISTER:
         raw = None
         if message.forward_origin and getattr(message.forward_origin, "chat", None):
@@ -1687,10 +1655,10 @@ async def owner_private_message(update: Update, context: ContextTypes.DEFAULT_TY
         )
         return
 
-    # --- از اینجا به بعد: نیاز به یک گروه فعال در پنل -------------------------
+
     group_id = ACTIVE_GROUP.get(user_id)
     if group_id is None:
-        return  # پیام در پیوی بدون زمینه‌ی پنل: نادیده گرفته می‌شود
+        return                                                      
     group = await get_group(group_id) if group_id != GLOBAL_SCOPE else {"group_id": GLOBAL_SCOPE, "owner_user_id": SUPER_OWNER_ID}
     if not _can_manage_group(group, user_id):
         ACTIVE_GROUP.pop(user_id, None)
@@ -1875,10 +1843,6 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     logger.error("خطای پردازش‌نشده: %s", context.error, exc_info=context.error)
 
 
-# ---------------------------------------------------------------------------
-# اجرای ربات (Webhook روی aiohttp)
-# ---------------------------------------------------------------------------
-
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET") or secrets.token_urlsafe(24)
 WEBHOOK_PATH = f"/webhook/{WEBHOOK_SECRET}"
 
@@ -2013,14 +1977,14 @@ async def _process_update_queue(application: Application) -> None:
             update = await application.update_queue.get()
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:                
             logger.error("خطا در دریافت از صف آپدیت: %s", exc, exc_info=exc)
             continue
 
         try:
             task = application.create_task(application.process_update(update))
             task.add_done_callback(_log_task_exception)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:                
             logger.error("خطا در ایجاد تسک پردازش آپدیت: %s", exc, exc_info=exc)
 
 

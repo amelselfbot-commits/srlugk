@@ -1,4 +1,4 @@
-"""WARP 1:1 Manager — restart مرده‌ها، حفظ mapping"""
+                                                     
 import json, subprocess, time, shutil, re, random, os
 from pathlib import Path
 from datetime import datetime
@@ -79,7 +79,7 @@ def restart(d):
 
 
 def recreate(port, idx):
-    """ساخت مجدد"""
+                   
     d = POOL / f"w_{port}"
     if d.exists():
         subprocess.run(["pkill", "-9", "-f", str(d)], capture_output=True)
@@ -144,7 +144,7 @@ def cycle():
                     dead += 1
                 _fail[port] = 0
 
-    # state
+
     ips = {}
     for a in alive:
         ips.setdefault(a["ip"], []).append(a["port"])
@@ -157,11 +157,11 @@ def cycle():
         "port_to_ip": {str(a["port"]): a["ip"] for a in alive},
     }, indent=2))
 
-    # mapping حفظ شود (فقط اگه اکانت جدید داشتیم)
+
     if MAP.exists():
         try:
             mapping = json.loads(MAP.read_text())
-            # آپدیت IP اگه پورت هنوز هست
+
             port_to_ip = {str(a["port"]): a["ip"] for a in alive}
             changed = False
             for phone, info in mapping.items():
