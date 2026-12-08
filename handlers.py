@@ -18,6 +18,7 @@ from bot.keyboards import (
     main_menu, status_menu, accounts_menu, accounts_list_kb,
     stats_menu, settings_menu, group_menu, confirm_menu,
     cancel_menu, view_toggle_menu, shift_select_menu, shift_timing_menu,
+    view_activation_menu, warp_menu, warp_target_menu,
 )
 from bot.states import AddAccount, SetShiftTiming, SetGroup
 
@@ -147,19 +148,180 @@ async def show_status(msg: types.Message):
     await msg.answer(_status_text(), reply_markup=status_menu(), parse_mode="HTML")
 
 
+@router.message(F.text.startswith("🎯"))
+async def show_group(msg: types.Message):
+    if not await guard(msg): return
+    group_id = _get_group_id()
+    await msg.answer(
+        f"🎯 <b>گروه هدف</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"🆔 آیدی: <code>{db.fmt_group(group_id)}</code>\n\n"
+        f"👇 گزینه مورد نظر:",
+        reply_markup=group_menu(),
+        parse_mode="HTML",
+    )
+
+
 @router.message(F.text.startswith("🎬"))
-async def show_view_toggle(msg: types.Message):
+async def show_view_activation(msg: types.Message):
     if not await guard(msg): return
     from core.listener import is_view_paused
     paused     = is_view_paused()
     status_txt = "🔴 متوقف" if paused else "🟢 فعال"
+    group_id   = _get_group_id()
     await msg.answer(
-        f"🎬 <b>کنترل ویو زدن</b>\n"
+        f"🎬 <b>فعالسازی ویو</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"وضعیت فعلی: <b>{status_txt}</b>\n",
-        reply_markup=view_toggle_menu(paused),
+        f"🎯 گروه هدف: <code>{db.fmt_group(group_id)}</code>\n"
+        f"📡 وضعیت ویو: <b>{status_txt}</b>\n\n"
+        f"از این بخش گروه هدف، کنترل ویو، وضعیت زنده،\n"
+        f"آمار و چرخش شیفت رو مدیریت کن.",
+        reply_markup=view_activation_menu(),
         parse_mode="HTML",
     )
+
+
+@router.callback_query(F.data.startswith("va:"))
+async def cb_view_activation(cb: types.CallbackQuery):
+    action = cb.data.split(":")[1]
+
+    if action == "group":
+        group_id = _get_group_id()
+        await cb.message.edit_text(
+            f"🎯 <b>گروه هدف</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            f"🆔 آیدی: <code>{db.fmt_group(group_id)}</code>\n\n"
+            f"👇 گزینه مورد نظر:",
+            reply_markup=group_menu(),
+            parse_mode="HTML",
+        )
+        await cb.answer()
+
+    elif action == "view_toggle":
+        from core.listener import is_view_paused
+        paused     = is_view_paused()
+        status_txt = "🔴 متوقف" if paused else "🟢 فعال"
+        await cb.message.edit_text(
+            f"🎬 <b>کنترل ویو زدن</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            f"وضعیت فعلی: <b>{status_txt}</b>\n",
+            reply_markup=view_toggle_menu(paused),
+            parse_mode="HTML",
+        )
+        await cb.answer()
+
+    elif action == "status":
+        await cb.message.edit_text(
+            _status_text(),
+            reply_markup=status_menu(),
+            parse_mode="HTML",
+        )
+        await cb.answer()
+
+    elif action == "stats":
+        await cb.message.edit_text(
+            "📈 <b>آمار پیشرفته</b>\n━━━━━━━━━━━━━━━━━━━━━━\n\n👇 گزینه مورد نظر:",
+            reply_markup=stats_menu(),
+            parse_mode="HTML",
+        )
+        await cb.answer()
+
+    elif action == "rotate":
+        from core.scheduler import rotate_now
+        try:
+            await rotate_now()
+            await cb.answer("🔄 چرخش شیفت انجام شد", show_alert=True)
+        except Exception as e:
+            await cb.answer(f"❌ خطا: {e}", show_alert=True)
+
+    else:
+        await cb.answer()
+
+
+async def _warp_panel_text_and_kb():
+    enabled = db.get_setting("warp_enabled", "1") == "1"
+    target  = db.get_setting("warp_pool_target", "10")
+    from core.warp_pool import get_all_configs
+    count = len(get_all_configs())
+    text = (
+        f"🌐 <b>تنظیمات WARP</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"وضعیت: <b>{'🟢 روشن' if enabled else '🔴 خاموش'}</b>\n"
+        f"🎯 هدف استخر: <b>{target}</b>\n"
+        f"📦 کانفیگ موجود: <b>{count}</b>\n\n"
+        f"👇 گزینه مورد نظر:"
+    )
+    return text, warp_menu(enabled)
+
+
+@router.callback_query(F.data.startswith("warp:"))
+async def cb_warp_settings(cb: types.CallbackQuery):
+    parts  = cb.data.split(":")
+    action = parts[1]
+
+    if action == "toggle_off":
+        db.set_setting("warp_enabled", "0")
+        await cb.answer("⏸️ WARP خاموش شد (اثرش بعد از ری‌استارت ربات)", show_alert=True)
+        text, kb = await _warp_panel_text_and_kb()
+        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+
+    elif action == "toggle_on":
+        db.set_setting("warp_enabled", "1")
+        await cb.answer("▶️ WARP روشن شد (اثرش بعد از ری‌استارت ربات)", show_alert=True)
+        text, kb = await _warp_panel_text_and_kb()
+        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+
+    elif action == "set_target":
+        await cb.message.edit_text(
+            "🔢 <b>تعداد پروکسی هدف</b>\n\n"
+            "تعداد کانفیگ WARP که نگهبان باید بسازه و نگه داره رو انتخاب کن:",
+            reply_markup=warp_target_menu(),
+            parse_mode="HTML",
+        )
+        await cb.answer()
+
+    elif action == "target" and len(parts) > 2:
+        try:
+            n = int(parts[2])
+            db.set_setting("warp_pool_target", str(n))
+            await cb.answer(f"✅ هدف استخر روی {n} تنظیم شد", show_alert=True)
+        except Exception as e:
+            await cb.answer(f"❌ خطا: {e}", show_alert=True)
+        text, kb = await _warp_panel_text_and_kb()
+        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+
+    elif action == "status":
+        from core.warp_pool import get_all_configs, get_port_from_conf
+        import subprocess
+        configs = get_all_configs()
+        lines = []
+        for c in configs[:20]:
+            port = get_port_from_conf(c)
+            try:
+                r = subprocess.run(["pgrep", "-f", f"wireproxy.*{c.name}"],
+                                    capture_output=True, timeout=3)
+                alive = r.returncode == 0
+            except Exception:
+                alive = False
+            lines.append(f"  {'🟢' if alive else '🔴'} {c.name} → پورت {port}")
+        more = f"\n... و {len(configs)-20} تای دیگه" if len(configs) > 20 else ""
+        await cb.message.edit_text(
+            f"📊 <b>وضعیت استخر WARP</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            f"📦 مجموع: <b>{len(configs)}</b>\n\n"
+            + ("\n".join(lines) if lines else "هیچ کانفیگی ساخته نشده") + more,
+            reply_markup=warp_menu(db.get_setting("warp_enabled", "1") == "1"),
+            parse_mode="HTML",
+        )
+        await cb.answer()
+
+    elif action == "refresh":
+        text, kb = await _warp_panel_text_and_kb()
+        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+        await cb.answer("🔄 بروزرسانی شد")
+
+    else:
+        await cb.answer()
 
 
 @router.callback_query(F.data.startswith("view:"))
@@ -451,6 +613,23 @@ async def cb_settings(cb: types.CallbackQuery, state: FSMContext):
 
     elif data == "guardian":
         await cb.answer("🛡️ نگهبان هر ۶۰ ثانیه چک می‌کنه", show_alert=True)
+
+    elif data == "warp":
+        enabled = db.get_setting("warp_enabled", "1") == "1"
+        target  = db.get_setting("warp_pool_target", "10")
+        from core.warp_pool import get_all_configs
+        count = len(get_all_configs())
+        await cb.message.edit_text(
+            f"🌐 <b>تنظیمات WARP</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            f"وضعیت: <b>{'🟢 روشن' if enabled else '🔴 خاموش'}</b>\n"
+            f"🎯 هدف استخر: <b>{target}</b>\n"
+            f"📦 کانفیگ موجود: <b>{count}</b>\n\n"
+            f"👇 گزینه مورد نظر:",
+            reply_markup=warp_menu(enabled),
+            parse_mode="HTML",
+        )
+        await cb.answer()
 
     elif data == "backup":
         try:
